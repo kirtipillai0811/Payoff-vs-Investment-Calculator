@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Payoff vs Invest Calculator</title>
+
+<style>
+body{
+    font-family: Arial, sans-serif;
+    background:#bbc6dd;
+    margin:0;
+    padding:0;
+}
+
+h1{
+    text-align:center;
+    margin:30px 0 10px;
+}
+
+.container{
+    max-width:1000px;
+    margin:30px auto;
+    display:flex;
+    gap:30px;
+}
+
+.left,.right{
+    flex:1;
+    background:#f8f9fc;
+    padding:25px;
+    border-radius:12px;
+    box-shadow:0 4px 20px rgba(0,0,0,0.1);
+}
+
+input,select{
+    width:100%;
+    padding:10px;
+    margin:6px 0;
+    border-radius:8px;
+    border:1px solid #ccc;
+    font-size:14px;
+    box-sizing:border-box;
+}
+
+button{
+    width:100%;
+    padding:12px;
+    margin-top:10px;
+    background:#0066ff;
+    color:white;
+    border:none;
+    border-radius:8px;
+    cursor:pointer;
+    font-size:15px;
+}
+
+button:hover{
+    background:#0052cc;
+}
+
+#result{
+    margin-top:15px;
+    padding:15px;
+    background:#eef1f6;
+    border-radius:8px;
+    line-height:1.7;
+    min-height:120px;
+}
+
+small{
+    color:gray;
+    display:block;
+    margin-bottom:4px;
+}
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+
+<h1>Payoff vs Invest Calculator</h1>
+
+<div class="container">
+
+<!-- LEFT -->
+<div class="left">
+
+<label><b>Select Loan Type</b></label>
+
+<select id="loanType">
+<option value="">-- Select Loan Type --</option>
+<option>Home Loan</option>
+<option>Personal Loan</option>
+<option>Car Loan</option>
+<option>Education Loan</option>
+<option>Gold Loan</option>
+<option>Credit Card Loan</option>
+</select>
+
+<small>Enter values manually based on your loan type</small>
+<small>Home: ~8% | Personal: ~12-15% | Credit Card: ~24-36%</small>
+
+<h3>Loan Details</h3>
+
+<input id="loan" type="number" placeholder="Loan Amount (₹)">
+<input id="rate" type="number" placeholder="Interest Rate (%)">
+<input id="years" type="number" placeholder="Years">
+
+<input id="extra" type="number" placeholder="Extra Monthly Amount (₹)">
+<small>This amount will be used for loan prepayment OR investment</small>
+
+<input id="returnRate" type="number" placeholder="Expected Return (%)">
+<small>Example: 10-12% for mutual funds</small>
+
+<button onclick="calculate()">Compare</button>
+<button onclick="resetFields()" style="background:gray;">Reset</button>
+
+</div>
+
+<!-- RIGHT -->
+<div class="right">
+<div id="result"></div>
+<canvas id="chart" style="margin-top:20px;"></canvas>
+</div>
+
+</div>
+
+<script>
+let chart;
+
+function format(num){
+    return Number(num).toLocaleString("en-IN");
+}
+
+function calculate(){
+
+    let P = +document.getElementById("loan").value;
+    let annualRate = +document.getElementById("rate").value;
+    let yearsVal = +document.getElementById("years").value;
+    let extra = +document.getElementById("extra").value;
+    let investRate = +document.getElementById("returnRate").value;
+
+    let result = document.getElementById("result");
+
+    if(!P || !annualRate || !yearsVal || !extra || !investRate){
+        result.innerHTML = "Please fill all fields.";
+        return;
+    }
+
+    let r = annualRate / 100 / 12;
+    let n = yearsVal * 12;
+
+    /* EMI */
+    let emi = (P * r * Math.pow(1+r,n)) / (Math.pow(1+r,n)-1);
+
+    /* Total normal interest */
+    let totalInterest = (emi * n) - P;
+
+    /* Prepayment simulation */
+    let balance = P;
+    let months = 0;
+    let interestWithPrepay = 0;
+
+    while(balance > 0 && months < 1000){
+
+        let interest = balance * r;
+        let principal = emi - interest + extra;
+
+        if(principal > balance){
+            principal = balance;
+        }
+
+        balance -= principal;
+        interestWithPrepay += interest;
+        months++;
+    }
+
+    let interestSaved = totalInterest - interestWithPrepay;
+
+    /* Investment growth */
+    let monthlyReturn = investRate / 100 / 12;
+
+    let investValue;
+
+    if(monthlyReturn === 0){
+        investValue = extra * n;
+    }else{
+        investValue =
+        extra *
+        ((Math.pow(1+monthlyReturn,n)-1)/monthlyReturn);
+    }
+
+    let investedAmount = extra * n;
+    let investmentGain = investValue - investedAmount;
+
+    /* Decision */
+    let html = "";
+
+    if(investmentGain > interestSaved){
+        html += "<b style='color:green'>📈 Investing is better</b><br>";
+    }else{
+        html += "<b style='color:red'>🏦 Loan repayment is better</b><br>";
+    }
+
+    if(investRate > annualRate){
+        html += "<small>Return > Loan Rate → Investing has potential</small><br>";
+    }else{
+        html += "<small>Loan Rate > Return → Repayment is safer</small><br>";
+    }
+
+    html += "<br><b>EMI:</b> ₹" + format(emi.toFixed(0));
+    html += "<br><b>Interest Saved:</b> ₹" + format(interestSaved.toFixed(0));
+    html += "<br><b>Investment Gain:</b> ₹" + format(investmentGain.toFixed(0));
+    html += "<br><b>Loan closes in:</b> " + months + " months";
+    html += "<br><br><small>*Assumes constant returns. No taxes included.</small>";
+
+    result.innerHTML = html;
+
+    /* Chart */
+    let ctx = document.getElementById("chart");
+
+    if(chart){
+        chart.destroy();
+    }
+
+    chart = new Chart(ctx,{
+        type:"bar",
+        data:{
+            labels:["Interest Saved","Investment Gain"],
+            datasets:[{
+                data:[interestSaved,investmentGain],
+                backgroundColor:["#ff4d4d","#00b894"]
+            }]
+        },
+        options:{
+            responsive:true,
+            plugins:{
+                legend:{
+                    display:false
+                }
+            }
+        }
+    });
+}
+
+function resetFields(){
+
+    document.getElementById("loan").value = "";
+    document.getElementById("rate").value = "";
+    document.getElementById("years").value = "";
+    document.getElementById("extra").value = "";
+    document.getElementById("returnRate").value = "";
+    document.getElementById("loanType").value = "";
+    document.getElementById("result").innerHTML = "";
+
+    if(chart){
+        chart.destroy();
+    }
+}
+</script>
+
+</body>
+</html>
